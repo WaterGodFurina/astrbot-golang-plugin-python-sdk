@@ -104,6 +104,11 @@ class PluginSession:
     star_registry: list | None = None
     star_handlers_registry: Any = None
     llm_tools: Any = None
+    # 插件经 register_provider_adapter 注册的 provider 适配器（插件可写运行时
+    # 状态 → 按租户隔离）。注意：这不含框架内置能力映射
+    # （astrbot.core.provider.provider.provider_cls_map，那是全局元数据）。
+    provider_registry: list | None = None
+    provider_cls_map: dict | None = None
 
     def touch(self) -> None:
         """记录一次活动（用于 idle 判定）。"""
@@ -127,6 +132,10 @@ class PluginSession:
         from astrbot.core.provider.func_tool_manager import FunctionToolManager
 
         self.llm_tools = FunctionToolManager()
+        # 插件自注册的 provider 适配器（register_provider_adapter）：每个插件
+        # 一套独立 registry，避免同名适配器跨插件冲突/互相可见。
+        self.provider_registry = []
+        self.provider_cls_map = {}
 
     def reset_failure(self) -> None:
         """恢复为正常：清除故障标记（ISOLATED 不是永久处罚）。"""

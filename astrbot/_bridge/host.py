@@ -120,11 +120,28 @@ class HostBridge:
             time.sleep(PRECONNECT_INTERVAL)
         logger.warning("HostService 预连接失败（5s 窗口内未收到 ConnInfo），插件将失去反向调用能力")
 
+    def _tenant_plugin_id(self) -> str:
+        """当前执行的插件租户 id（多租户精确路由）。
+
+        仅当处于 current PluginSession（python-shared）时返回该 session 的
+        manifest plugin_id；单插件进程 / 无 session 返回 ""，宿主回退按注册名
+        解析（保持旧行为）。身份取自 ContextVar（由 Dispatcher 在插件执行
+        边界设置），**不**依赖插件传入的参数，避免按名串配置。
+        """
+        try:
+            from astrbot._runtime.context import get_current_session
+
+            session = get_current_session()
+            return session.plugin_id if session is not None else ""
+        except Exception:
+            return ""
+
     def get_config(self, plugin_name: str) -> dict:
         # 身份绑定（Register 完成）前的 PermissionDenied / 未就绪错误会重试：
         # 插件 __init__ 里的 get_config 早于宿主 Register 完成，此时宿主侧
         # 连接身份还是 manifest id（未绑注册名），GetConfig 会被拒绝。
         name = plugin_name or self.plugin_name
+        plugin_id = self._tenant_plugin_id()
         last_err: Exception | None = None
         for attempt in range(PRECONNECT_ATTEMPTS):
             if not self.ensure_connected(attempts=1):
@@ -143,7 +160,9 @@ class HostBridge:
                     continue
                 try:
                     resp = stub.GetConfig(
-                        plugin_pb2.GetConfigRequest(plugin_name=name),
+                        plugin_pb2.GetConfigRequest(
+                            plugin_name=name, plugin_id=plugin_id
+                        ),
                         timeout=30,
                     )
                     if not resp.config_json:
@@ -172,6 +191,7 @@ class HostBridge:
             self._stub.SetConfig(
                 plugin_pb2.SetConfigRequest(
                     plugin_name=plugin_name or self.plugin_name,
+                    plugin_id=self._tenant_plugin_id(),
                     config_json=json.dumps(cfg).encode(),
                 ),
                 timeout=30,

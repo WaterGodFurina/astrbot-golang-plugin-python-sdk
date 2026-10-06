@@ -17,10 +17,32 @@ from astrbot.core.provider.func_tool_manager import (  # noqa: F401  re-export
     llm_tools,
 )
 
-provider_registry: list[ProviderMetaData] = []
-"""维护了通过装饰器注册的 Provider（SDK 本地记录，宿主 Provider 由 Go 实现）"""
-provider_cls_map: dict[str, ProviderMetaData] = {}
-"""维护了 Provider 类型名称和 ProviderMetadata 的映射"""
+# 插件自注册的 provider 适配器是**插件运行时状态**（插件经
+# register_provider_adapter 写入，同名适配器不应跨插件冲突/互相可见），
+# 故按 SessionScopedProxy 路由到当前 PluginSession 的独立实例；单插件进程
+# （无 session）回退模块级全局，行为与旧版一致。
+#
+# 注意：这与 astrbot.core.provider.provider.provider_cls_map 不同——后者是
+# **框架内置能力映射**（chat_completion/tts/... → 内置类），属全局元数据，
+# 不按租户隔离。
+from astrbot._runtime.context import resolve_session_scoped  # noqa: E402
+from astrbot._runtime.proxy import SessionScopedProxy  # noqa: E402
+
+_global_provider_registry: list[ProviderMetaData] = []
+_global_provider_cls_map: dict[str, ProviderMetaData] = {}
+
+provider_registry = SessionScopedProxy(
+    lambda: resolve_session_scoped("provider_registry", None),
+    _global_provider_registry,
+    name="provider_registry",
+)
+"""通过装饰器注册的 Provider 适配器（session-scoped；宿主 Provider 由 Go 实现）"""
+provider_cls_map = SessionScopedProxy(
+    lambda: resolve_session_scoped("provider_cls_map", None),
+    _global_provider_cls_map,
+    name="provider_cls_map",
+)
+"""Provider 类型名称 → ProviderMetaData 映射（session-scoped）"""
 
 
 def register_provider_adapter(
