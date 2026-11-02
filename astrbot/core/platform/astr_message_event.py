@@ -163,6 +163,19 @@ class AstrMessageEvent(abc.ABC):
             return getattr(self.message_obj, "message", []) or []
         return []
 
+    def is_button_interaction(self) -> bool:
+        """事件是否携带可移植按钮点击（对齐本体 4.29.4）。"""
+        return self.get_button_interaction() is not None
+
+    def get_button_interaction(self):
+        """返回事件携带的按钮点击（ButtonInteraction），无则 None。"""
+        from astrbot.core.message.components import ButtonInteraction
+
+        for comp in self.get_messages():
+            if isinstance(comp, ButtonInteraction):
+                return comp
+        return None
+
     def get_message_type(self) -> MessageType:
         """获取消息类型（优先 message_obj.type，缺省回退 session，对齐本体）。"""
         message_type = getattr(self.message_obj, "type", None)

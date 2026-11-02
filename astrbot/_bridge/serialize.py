@@ -4,9 +4,12 @@ from __future__ import annotations
 import base64
 
 from astrbot.core.message.components import (
+    ActionRow,
     At,
     AtAll,
     BaseMessageComponent,
+    Button,
+    ButtonInteraction,
     Face,
     File,
     Forward,
@@ -337,6 +340,59 @@ def component_from_proto(c, _depth: int = 0) -> BaseMessageComponent:
             except (ValueError, TypeError):
                 content = []
         return Node(content=content, uin=c.name or "0", name=c.name or "")
+    if ctype == "ButtonInteraction":
+        # 宿主用通用字段承载按钮交互：id=action_id、text=interaction_id、
+        # data_json={data,source_message_id,callback_data}（4.29.4）。
+        import json as _json
+        payload: dict = {}
+        if c.data_json:
+            try:
+                payload = _json.loads(bytes(c.data_json).decode("utf-8", "replace")) or {}
+            except (ValueError, TypeError):
+                payload = {}
+        return ButtonInteraction(
+            action_id=c.id or "",
+            interaction_id=c.text or "",
+            data=payload.get("data"),
+            source_message_id=payload.get("source_message_id") or None,
+            callback_data=payload.get("callback_data") or None,
+        )
+    if ctype == "Button":
+        import json as _json
+        payload: dict = {}
+        if c.data_json:
+            try:
+                payload = _json.loads(bytes(c.data_json).decode("utf-8", "replace")) or {}
+            except (ValueError, TypeError):
+                payload = {}
+        return Button(
+            id=str(payload.get("id") or c.id or ""),
+            label=str(payload.get("label") or c.text or ""),
+            action=payload.get("action") or {},
+            style=str(payload.get("style") or "default"),
+        )
+    if ctype == "ActionRow":
+        import json as _json
+        payload: dict = {}
+        if c.data_json:
+            try:
+                payload = _json.loads(bytes(c.data_json).decode("utf-8", "replace")) or {}
+            except (ValueError, TypeError):
+                payload = {}
+        buttons = [
+            Button(
+                id=str(b.get("id") or ""),
+                label=str(b.get("label") or ""),
+                action=b.get("action") or {},
+                style=str(b.get("style") or "default"),
+            )
+            for b in (payload.get("buttons") or [])
+        ]
+        return ActionRow(
+            buttons=buttons,
+            fallback_text=payload.get("fallback_text"),
+            action_timeout=payload.get("action_timeout"),
+        )
     return Unknown(text=text)
 
 
@@ -367,6 +423,12 @@ def component_to_proto(comp: BaseMessageComponent) -> object:
         data = getattr(comp, "data", None)
         if data:
             pc.data_json = _json.dumps(data, ensure_ascii=False).encode()
+    if ctype in ("Button", "ActionRow", "ButtonInteraction"):
+        # 按钮相关组件整体走 data_json（proto 无专用字段）。
+        import json as _json
+        payload = {k: v for k, v in getattr(comp, "__dict__", {}).items() if k != "type"}
+        pc.data_json = _json.dumps(payload, ensure_ascii=False, default=str).encode()
+        return pc
     if ctype in ("Image", "Record"):
         # 优先 url/path，其次 base64/file。
         raw = getattr(comp, "file", "") or getattr(comp, "path", "") or ""

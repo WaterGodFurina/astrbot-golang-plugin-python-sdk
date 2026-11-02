@@ -32,6 +32,9 @@ class ComponentType(str, enum.Enum):
     Record = "Record"  # audio
     Video = "Video"  # video
     File = "File"  # file attachment
+    ActionRow = "ActionRow"  # a row of interactive controls
+    Button = "Button"  # an interactive button
+    ButtonInteraction = "ButtonInteraction"  # an inbound button click
 
     # IM-specific Segment Types
     Face = "Face"  # Emoji segment for Tencent QQ platform
@@ -789,6 +792,70 @@ class File(BaseMessageComponent):
         return self.toDict()
 
 
+class Button(BaseMessageComponent):
+    """Portable interactive button (mirrors core Button)."""
+
+    type: ComponentType = ComponentType.Button
+
+    class Style(str, enum.Enum):
+        DEFAULT = "default"
+        PRIMARY = "primary"
+        SUCCESS = "success"
+        DANGER = "danger"
+
+    def __init__(
+        self,
+        id: str = "",
+        label: str = "",
+        action: dict | None = None,
+        style: str = "default",
+        **_,
+    ) -> None:
+        super().__init__(id=id, label=label, action=action or {}, style=style)
+
+
+class ActionRow(BaseMessageComponent):
+    """A group of buttons displayed on one row when possible."""
+
+    type: ComponentType = ComponentType.ActionRow
+
+    def __init__(
+        self,
+        buttons: list[Button] | None = None,
+        fallback_text: str | None = None,
+        action_timeout: float | None = None,
+        **_,
+    ) -> None:
+        super().__init__(
+            buttons=buttons or [],
+            fallback_text=fallback_text,
+            action_timeout=action_timeout,
+        )
+
+
+class ButtonInteraction(BaseMessageComponent):
+    """Normalized inbound event produced by a callback button click."""
+
+    type: ComponentType = ComponentType.ButtonInteraction
+
+    def __init__(
+        self,
+        action_id: str,
+        interaction_id: str = "",
+        data: object = None,
+        source_message_id: str | None = None,
+        callback_data: str | None = None,
+        **_,
+    ) -> None:
+        super().__init__(
+            action_id=action_id,
+            interaction_id=interaction_id,
+            data=data,
+            source_message_id=source_message_id,
+            callback_data=callback_data,
+        )
+
+
 # 组件类型注册表：键为 OneBot 段类型小写名，值为对应组件类。
 # 与 Python 本体 components.py 模块级 dict 对齐。
 ComponentTypes = {
@@ -799,6 +866,9 @@ ComponentTypes = {
     "record": Record,
     "video": Video,
     "file": File,
+    "actionrow": ActionRow,
+    "button": Button,
+    "buttoninteraction": ButtonInteraction,
     # IM-specific Message Segments
     "face": Face,
     "at": At,
