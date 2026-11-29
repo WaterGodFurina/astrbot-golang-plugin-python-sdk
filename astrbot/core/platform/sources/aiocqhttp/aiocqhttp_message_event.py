@@ -241,6 +241,22 @@ class AiocqhttpMessageEvent(AstrMessageEvent):
             await self.send(MessageChain([Plain(buffer)]))
         return None
 
+    def get_group_id(self) -> str:
+        """返回真实群号（纯数字），而不是 unique_session 拼接出的会话 ID。
+
+        宿主开启 unique_session 时会把会话 ID 改写为 "{sender_id}_{group_id}"，
+        SDK 用会话 ID 填充 message_obj.group.group_id，导致这里返回拼接串；
+        插件在群事件里调用 event.send() 时会把拼接串当群号发给 NapCat，
+        NapCat 只接受纯数字 group_id，于是入群/退群等通知发送失败。OneBot
+        原始事件里的 group_id 是真实群号，优先用它。
+        """
+        raw = getattr(self.message_obj, "raw_message", None)
+        if isinstance(raw, dict):
+            gid = raw.get("group_id")
+            if gid is not None and str(gid).strip():
+                return str(gid)
+        return super().get_group_id()
+
     async def get_group(self, group_id=None, **kwargs):
         if isinstance(group_id, str) and group_id.isdigit():
             group_id = int(group_id)
